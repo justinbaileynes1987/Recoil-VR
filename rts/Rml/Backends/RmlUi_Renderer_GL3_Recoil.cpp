@@ -1071,6 +1071,22 @@ Rml::TextureHandle RenderInterface_GL3_Recoil::LoadTexture(Rml::Vector2i& textur
 	}
 	texture_dimensions.x = bmp.xsize;
 	texture_dimensions.y = bmp.ysize;
+
+	// Zero-K VR: RmlUi blends with premultiplied alpha (GL_ONE, GL_ONE_MINUS_SRC_ALPHA),
+	// but images load with straight alpha. Premultiply them here, as RmlUi's own
+	// backends do; otherwise the colour of fully transparent texels is added in,
+	// and icons stored with white there (most of Zero-K's) show white boxes.
+	if (!bmp.compressed && bmp.channels == 4 && bmp.dataType == 0x1401 /*GL_UNSIGNED_BYTE*/) {
+		uint8_t* mem = bmp.GetRawMem();
+		const size_t count = static_cast<size_t>(bmp.xsize) * static_cast<size_t>(bmp.ysize);
+		for (size_t i = 0; i < count; ++i) {
+			uint8_t* p = mem + i * 4;
+			const uint32_t a = p[3];
+			p[0] = static_cast<uint8_t>((p[0] * a + 127) / 255);
+			p[1] = static_cast<uint8_t>((p[1] * a + 127) / 255);
+			p[2] = static_cast<uint8_t>((p[2] * a + 127) / 255);
+		}
+	}
 	return bmp.CreateTexture();
 }
 
