@@ -133,7 +133,6 @@ namespace VRState {
 		std::string name;
 		int anchor = UI_ANCHOR_BAR; // bar: on the table's far edge; palette: over the off hand; side: by the pointer hand; center: in front of you; wall: beside the TV; radial: at the pointer hand
 		float widthM = 0.0f;        // physical width in metres; 0 = the anchor's default metres per pixel
-		bool canvas = false;        // source "vr": a rectangle of the VR UI canvas (RmlUi "vr_" contexts, see VRRml.h), not the desktop frame
 		bool hidden = false;        // kept (with its swapchain) but not shown, so showing it later is instant
 		int x = 0;
 		int y = 0;

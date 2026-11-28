@@ -349,12 +349,12 @@ struct CVRManager::Impl
 	// where the desktop panel floats (LOCAL space): its centre and size in metres
 	void PanelRect(bool behindTable, float3& center, float& width, float& height) const;
 
-	// UI panels asked for by LuaUI (VRState::uiPanels): each shows a rectangle
-	// of the desktop window on its own quad layer, from its own swapchain
+	// UI panels asked for by LuaUI or LuaMenu (VRState::uiPanels, menuPanels):
+	// each shows a rectangle of the VR UI canvas (RmlUi "vr_" contexts) on its
+	// own quad layer, from its own swapchain
 	struct UIPanelLayer {
 		std::string name;
 		int anchor = VRState::UI_ANCHOR_BAR;
-		bool canvas = false;             // from the VR UI canvas (RmlUi "vr_" contexts), not the desktop frame
 		float metresPerPixel = 0.0f;     // 0: the anchor's default scale (VRBarScale / VRPaletteScale)
 		int x = 0, y = 0, w = 0, h = 0; // window pixels, top-left origin
 		ColorSwapchain sc;
@@ -925,7 +925,7 @@ bool CVRManager::Impl::ResolveBackBuffer(int srcX, int srcY, int srcSizeX, int s
 
 
 // draws the VR UI (RmlUi "vr_" contexts) into the window-sized canvas, cleared
-// to transparent; panels are cut out of it like the desktop ones
+// to transparent; the UI panels are cut out of it
 bool CVRManager::Impl::RenderCanvas(int sizeX, int sizeY)
 {
 	if (sizeX <= 0 || sizeY <= 0 || !VRRml::HaveContexts())
@@ -1392,7 +1392,6 @@ void CVRManager::Impl::SyncUIPanels()
 
 		layer.name = req.name;
 		layer.anchor = req.anchor;
-		layer.canvas = req.canvas;
 		layer.hidden = req.hidden;
 		layer.x = x0;
 		layer.y = y0;
@@ -2130,7 +2129,7 @@ void CVRManager::Impl::UpdatePointer()
 			const float3 dir = ToF3(dirXR);
 
 			const UIPanelLayer* hitPanel = nullptr;
-			const auto TryPanel = [&](const PanelQuad& quad, int px, int py, int pw, int ph, bool canvas) {
+			const auto TryPanel = [&](const PanelQuad& quad, int px, int py, int pw, int ph, bool canvas) { // canvas: a VR UI panel, not the TV
 				float t = 0.0f, u = 0.0f, v = 0.0f;
 				if (!RayQuad(quad, from, dir, t, u, v) || (panelT > 0.0f && t >= panelT))
 					return false;
@@ -2153,7 +2152,7 @@ void CVRManager::Impl::UpdatePointer()
 			}
 
 			for (const UIPanelLayer& layer: uiLayers) {
-				if (layer.visible && layer.drawn && layer.anchor != VRState::UI_ANCHOR_RADIAL && TryPanel(layer.quad, layer.x, layer.y, layer.w, layer.h, layer.canvas))
+				if (layer.visible && layer.drawn && layer.anchor != VRState::UI_ANCHOR_RADIAL && TryPanel(layer.quad, layer.x, layer.y, layer.w, layer.h, true))
 					hitPanel = &layer;
 			}
 
@@ -2278,9 +2277,8 @@ void CVRManager::Impl::SubmitFrame(bool haveFrame)
 	// the table view with a room round it (a game, or the menu's war room):
 	// the TV hangs on the wall and the UI panels show
 	const bool inGameView = eyeImages && tableView;
-	const bool anyUI = inGameView && std::any_of(uiLayers.begin(), uiLayers.end(), [](const UIPanelLayer& l) { return l.visible && !l.canvas; });
-	const bool anyCanvas = inGameView && std::any_of(uiLayers.begin(), uiLayers.end(), [](const UIPanelLayer& l) { return l.visible && l.canvas; });
-	const bool resolved = frameState.shouldRender && haveFrame && (TVVisible(inGameView) || anyUI) && ResolveBackBuffer(0, 0, winX, winY);
+	const bool anyCanvas = inGameView && std::any_of(uiLayers.begin(), uiLayers.end(), [](const UIPanelLayer& l) { return l.visible; });
+	const bool resolved = frameState.shouldRender && haveFrame && TVVisible(inGameView) && ResolveBackBuffer(0, 0, winX, winY);
 	// the canvas is drawn here, not by the desktop frame, so it is fresh every
 	// frame (the menu leaves out desktop frames while idle)
 	const bool canvasReady = frameState.shouldRender && anyCanvas && RenderCanvas(winX, winY);
@@ -2335,17 +2333,11 @@ void CVRManager::Impl::SubmitFrame(bool haveFrame)
 	// rectangle (recreated when that size changes), so the whole image is
 	// used and no sub-image origin convention is involved
 	// a panel the pointer can hit must be one the headset shows (a panel left
-	// out below, say for want of a swapchain, would stop the pointer in mid-air)
-	// without a new desktop frame, a desktop panel shown last frame shows its
-	// last image again (as the TV does); canvas panels are always fresh
-	bool heldUI[MAX_UI_LAYERS] = {};
+	// out below, say for want of a swapchain, would stop the pointer in mid-air);
+	// the canvas is drawn fresh every frame, so no panel has to hold its image
 	if (frameState.shouldRender) {
-		int i = 0;
-		for (UIPanelLayer& layer: uiLayers) {
-			if (i < MAX_UI_LAYERS)
-				heldUI[i++] = !haveFrame && !layer.canvas && layer.drawn && layer.sc.released;
+		for (UIPanelLayer& layer: uiLayers)
 			layer.drawn = false;
-		}
 	}
 
 	// every panel of the session keeps one place in the layer list, whichever
@@ -2384,10 +2376,8 @@ void CVRManager::Impl::SubmitFrame(bool haveFrame)
 			continue;
 
 		// window rows count down from the top; GL rows count up from the bottom
-		const size_t index = static_cast<size_t>(&layer - uiLayers.data());
-		const bool held = layer.visible && index < MAX_UI_LAYERS && heldUI[index];
-		const bool show = held || (layer.visible && (layer.canvas ? canvasReady : resolved) &&
-			BlitResolvedTo(layer.sc, layer.x, winY - (layer.y + layer.h), layer.w, layer.h, layer.canvas ? canvasFBO : 0));
+		const bool show = layer.visible && canvasReady &&
+			BlitResolvedTo(layer.sc, layer.x, winY - (layer.y + layer.h), layer.w, layer.h, canvasFBO);
 
 		if (!show) {
 			if (!PrimeSwapchain(layer.sc))
@@ -2400,8 +2390,7 @@ void CVRManager::Impl::SubmitFrame(bool haveFrame)
 			quad.subImage.imageRect.offset = {0, 0};
 			quad.subImage.imageRect.extent = {layer.sc.sizeX, layer.sc.sizeY};
 			quad.subImage.imageArrayIndex = 0;
-			if (layer.canvas)
-				quad.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
+			quad.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
 			Park(quad);
 			layers[layerCount++] = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&quad);
 			continue;
@@ -2417,8 +2406,7 @@ void CVRManager::Impl::SubmitFrame(bool haveFrame)
 		quad.subImage.imageArrayIndex = 0;
 		// VR UI panels have transparent parts (rounded corners, gaps); RmlUi
 		// output is premultiplied, which is what the compositor expects
-		if (layer.canvas)
-			quad.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
+		quad.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
 		quad.pose = layer.quad.pose;
 		quad.size = {layer.quad.width, layer.quad.height};
 
