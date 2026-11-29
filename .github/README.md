@@ -2,7 +2,9 @@
 
 A fork of the [Recoil engine](https://github.com/beyond-all-reason/RecoilEngine) that adds **OpenXR (PC VR) support**. It is built for [Zero-K](https://zero-k.info), played as a miniature battlefield on a table in front of you, with motion controllers. The VR changes are on the **`vr` branch**. The other branches mirror upstream.
 
-> **Status:** a personal hobby project, in early testing. It isn't a release and isn't supported by the Recoil or Zero-K teams. Work on the code is AI-assisted (Claude), and it hasn't been hand-reviewed for an upstream contribution yet.
+> **Status:** a personal hobby project, in early testing. It isn't a release and isn't supported by the Recoil or Zero-K teams. Work on the code is AI-assisted (Claude).
+>
+> **Not reviewed yet:** the code is published so anyone can look at it, but it hasn't been hand-reviewed yet, and nothing has been offered upstream. Treat it as a work in progress. The game side, with its review status, is [Zero-K-VR](https://github.com/justinbaileynes1987/Zero-K-VR).
 
 ## What it does
 
@@ -11,7 +13,7 @@ A fork of the [Recoil engine](https://github.com/beyond-all-reason/RecoilEngine)
 - **UI panels in the headset.** RmlUi documents from Lua are rendered to their own compositor layers (a command bar, a hand-held panel, a menu in front of you). The desktop frame shows as a big TV on the wall behind the table.
 - **A small Lua API** for unsynced widgets (`Spring.GetVRControllers`, `GetVRView`, `SetVRPanels`, `VRHaptic` and a few more), so the game-specific UI can be written in Lua.
 
-The Zero-K VR UI itself is LuaUI and LuaMenu widgets. They aren't in this repo.
+The Zero-K VR UI itself is LuaUI and LuaMenu widgets, in [Zero-K-VR](https://github.com/justinbaileynes1987/Zero-K-VR) (`vr` branch).
 
 ## What it doesn't change
 
